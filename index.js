@@ -7,7 +7,6 @@ const { serve } = require('@hono/node-server');
 // --- 1. Honoの設定（Renderのスリープ防止用） ---
 const app = new Hono();
 
-// アクセスしたときに「動いてるよ」と返事をする
 app.get("/", (c) => {
     return c.json({
         status: "ok",
@@ -16,7 +15,6 @@ app.get("/", (c) => {
     });
 });
 
-// Renderが指定するポート、またはデフォルトで10000番を使用する設定
 const port = process.env.PORT || 10000;
 
 serve({
@@ -29,6 +27,14 @@ serve({
 
 // --- 2. Discord Botの設定 ---
 const token = process.env.DISCORD_TOKEN;
+
+// ログイン試行前のデバッグログ
+console.log("--- 起動シーケンス開始 ---");
+if (!token) {
+    console.error("【エラー】DISCORD_TOKEN が環境変数に設定されていません！");
+} else {
+    console.log(`トークンの長さ: ${token.length} 文字 (先頭4文字: ${token.substring(0, 4)}...)`);
+}
 
 const client = new Client({ 
     intents: [
@@ -47,7 +53,6 @@ const client = new Client({
 client.commands = new Collection();
 const foldersPath = path.join(__dirname, 'commands');
 
-// commandsフォルダが存在するか確認してから読み込む
 if (fs.existsSync(foldersPath)) {
     const commandFolders = fs.readdirSync(foldersPath);
     for (const folder of commandFolders) {
@@ -64,7 +69,7 @@ if (fs.existsSync(foldersPath)) {
 }
 
 client.once('ready', async () => {
-    console.log(`${client.user.tag} でログインしました。`);
+    console.log(`【成功】${client.user.tag} でログインしました。`);
     try {
         const remindFile = client.commands.get('remind');
         if (remindFile && remindFile.db) {
@@ -98,5 +103,15 @@ client.on('interactionCreate', async interaction => {
     }
 });
 
-// Botを起動
-client.login(token);
+// --- 3. ログイン実行とエラーキャッチ ---
+console.log("Discordへのログインを試行中...");
+client.login(token).catch(err => {
+    console.error("【致命的エラー】ログインに失敗しました:");
+    console.error(`エラー名: ${err.name}`);
+    console.error(`メッセージ: ${err.message}`);
+    if (err.message.includes("used an invalid token")) {
+        console.error("原因: トークンが間違っているか、無効化されています。");
+    } else if (err.message.includes("privileged intent")) {
+        console.error("原因: Discord Developer Portal でのインテント設定（MESSAGE CONTENT等）がOFFになっています。");
+    }
+});
